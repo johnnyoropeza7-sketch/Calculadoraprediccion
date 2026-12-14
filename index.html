@@ -2,7 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Calculadora</title>
+<title>Matamago</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Matamago">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
 :root{color-scheme:dark}
@@ -24,9 +28,21 @@ button:active{filter:brightness(1.6)}
 .row select{flex:1;min-width:0;font-size:14px;border-radius:10px;background:#333;color:#fff;border:0;padding:0 8px}
 #cfg input{width:100%;font-size:22px;padding:12px;margin-top:10px;border-radius:10px;border:0;background:#333;color:#fff}
 #cfg button{width:100%;margin-top:24px;font-size:19px}
+#intro{position:fixed;inset:0;z-index:9;overflow:hidden;background:radial-gradient(circle at 50% 45%,#4a148c,#14002b 60%,#000);display:flex;align-items:center;justify-content:center;text-align:center;transition:opacity .7s}
+#intro h1{position:relative;z-index:2;font-size:min(15vw,66px);font-weight:900;letter-spacing:1px;background:linear-gradient(100deg,#ffb300,#fff6c2,#ffb300,#ff5fd2);background-size:250%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px #ff9f0a);animation:pop 1s cubic-bezier(.2,1.6,.4,1) both,brillo 2s linear infinite}
+#intro p{font-size:22px;color:#fff;text-shadow:0 0 12px #c77dff;margin-top:8px;position:relative;z-index:2;animation:pop 1s .5s both}
+.fly{position:absolute;top:100%;animation:sube linear both;filter:drop-shadow(0 0 10px #ffd54a)}
+@keyframes sube{to{transform:translateY(-135vh) rotate(var(--r))}}
+@keyframes pop{from{transform:scale(0) rotate(-12deg);opacity:0}}
+@keyframes brillo{to{background-position:250%}}
 </style>
 </head>
 <body>
+<div id="intro"><div><h1>MATAMAGO</h1><p>por el mago Camilo</p></div></div>
+<svg width="0" height="0" style="position:absolute">
+<symbol id="mago" viewBox="0 0 100 120"><path d="M50 2 80 52H20Z" fill="#5e35b1"/><path d="M50 20l3 7h7l-6 4 2 7-6-4-6 4 2-7-6-4h7Z" fill="#ffd54a"/><ellipse cx="50" cy="52" rx="42" ry="7" fill="#4527a0"/><circle cx="50" cy="73" r="23" fill="#ffd2a6"/><path d="M28 80q22 8 44 0-4 34-22 40-18-6-22-40Z" fill="#eee"/><g fill="#fff" stroke="#222" stroke-width="2"><circle cx="41" cy="67" r="7"/><circle cx="59" cy="67" r="7"/></g><g fill="#222"><circle cx="41" cy="67" r="2.5"/><circle cx="59" cy="67" r="2.5"/></g><ellipse cx="50" cy="87" rx="7" ry="10" fill="#7a1f1f"/><path d="M33 58l12-4M67 58l-12-4" stroke="#555" stroke-width="3"/></symbol>
+<symbol id="varita" viewBox="0 0 100 100"><path d="M12 88 66 34" stroke="#222" stroke-width="11" stroke-linecap="round"/><path d="M56 44 66 34" stroke="#fff" stroke-width="11" stroke-linecap="round"/><path d="M76 4l6 16 16 6-16 6-6 16-6-16-16-6 16-6Z" fill="#ffd54a"/></symbol>
+</svg>
 <main>
 <div id="screen"><div id="tape"></div><div id="big">0</div></div>
 <div id="keys"></div>
@@ -187,6 +203,18 @@ addEventListener("touchstart",e=>{
 });
 addEventListener("touchmove",e=>{if(y0!==null&&e.touches.length===3&&avg(e.touches)-y0>60){y0=null;openCfg()}});
 show("","0");
+
+const intro=$("intro"),cosas=["mago","varita","🎩","🃏","✨","🔮","🐇","varita","mago","💫"];
+for(let i=0;i<34;i++){
+  const c=cosas[i%cosas.length],e=document.createElement("div"),t=38+Math.random()*55;
+  e.className="fly";
+  e.innerHTML=c.length>3?`<svg width="${t*1.2}" height="${t*1.4}"><use href="#${c}"/></svg>`:c;
+  e.style.cssText=`left:${Math.random()*88}%;font-size:${t}px;animation-duration:${2.4+Math.random()*2}s;animation-delay:${Math.random()*2.2-.4}s;--r:${Math.random()*120-60}deg`;
+  intro.appendChild(e);
+}
+const fin=()=>{intro.style.opacity=0;setTimeout(()=>intro.remove(),700)};
+setTimeout(fin,4500);
+intro.onclick=fin;
 </script>
 </body>
 </html>
