@@ -53,40 +53,40 @@ function stop(){
   if(rec){rec.onresult=rec.onend=rec.onerror=null;rec.abort();rec=null}
 }
 function listen(){
-  if(rec){rec.stop();return}
+  if(rec){finish();return}
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!R){show("Aquí no hay micrófono",cur||"0");return}
   heard=[];
   rec=new R();
   rec.lang="es-PE";rec.continuous=true;rec.interimResults=true;
   rec.onresult=e=>{
-    const t=[...e.results].map(r=>r[0].transcript).join(" ").toLowerCase().replace(/(\d)\.(\d{3})/g,"$1$2");
+    const t=[...e.results].map(r=>r[0].transcript).join(" ").toLowerCase().replace(/(\d)[.,](?=\d{3}\b)/g,"$1");
     heard=(t.match(/\d+|\b(cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/g)||[]).map(x=>x in W?W[x]:+x);
     clearTimeout(quiet);
-    quiet=setTimeout(()=>rec&&rec.stop(),1800);
+    quiet=setTimeout(finish,1000);
   };
   rec.onerror=()=>show("No pude usar el micrófono",cur||"0");
-  rec.onend=()=>{
-    rec=null;clearTimeout(quiet);
-    if(heard.length){nums=heard;cur="";solve()}
-  };
+  rec.onend=finish;
   rec.start();
 }
 function solve(){
   if(cur){nums.push(+cur);cur=""}
   if(!nums.length)return;
-  if(P-sum(nums)<1)nums=nums.join("").split("").map(Number);
   const D=P-sum(nums);
-  if(D<1){show("Predicción muy baja",sum(nums));return}
-  show("",D,false);
+  show(D<0?"−":"+",Math.abs(D),false);
   nums=[];
+}
+function finish(){
+  const h=heard;heard=[];
+  stop();
+  if(h.length){nums=h;cur="";solve()}
 }
 function press(k){
   if(/^\d$/.test(k)){if(cur.length<6)cur+=k}
   else if(k==="AC"){stop();nums=[];cur=""}
   else if(k==="⌫"){if(cur)cur=cur.slice(0,-1);else nums.pop()}
   else if(k==="+"){if(cur){nums.push(+cur);cur=""}}
-  else if(k==="="){if(rec)rec.stop();else solve();return}
+  else if(k==="="){if(rec)finish();else solve();return}
   draw();
 }
 ["⌫","AC","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","+/−","0",".","="].forEach(k=>{
