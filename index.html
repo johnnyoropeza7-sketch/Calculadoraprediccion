@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Calculadora</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+main{height:100%;max-width:420px;margin:auto;display:flex;flex-direction:column;justify-content:flex-end;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
+#screen{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;padding:0 8px 8px}
+#tape{color:#8e8e93;font-size:22px;overflow-wrap:anywhere}
+#big{font-size:64px;font-weight:300;white-space:pre-line;line-height:1.15}
+#keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+button{font:inherit;font-size:30px;color:#fff;background:#333;border:0;border-radius:99px;height:min(19vw,9.5vh,84px)}
+button.f{background:#a5a5a5;color:#000}
+button.o{background:#ff9f0a}
+button:active{filter:brightness(1.6)}
+#cfg{position:fixed;inset:0;background:#1c1c1e;padding:calc(env(safe-area-inset-top,0px) + 40px) 24px;display:none}
+#cfg input{width:100%;font-size:22px;padding:12px;margin-top:10px;border-radius:10px;border:0;background:#333;color:#fff}
+#cfg button{width:100%;margin-top:24px;font-size:19px}
+</style>
+</head>
+<body>
+<main>
+<div id="screen"><div id="tape"></div><div id="big">0</div></div>
+<div id="keys"></div>
+</main>
+<div id="cfg">
+<label for="p">Predicción (el número del papel)</label><input id="p" inputmode="numeric">
+<button class="o" id="ok">Guardar</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const CUANTOS=7;
+let P=5837,nums=[],cur="",rec=null;
+try{P=+localStorage.getItem("p")||P}catch(e){}
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const W={cero:0,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+
+function show(tape,big,small){
+  $("tape").textContent=tape;
+  $("big").textContent=big;
+  $("big").style.fontSize=small?"min(34px,4.2vh)":"64px";
+}
+const draw=()=>show(nums.join("+")+(nums.length?"+":""),cur||nums[nums.length-1]||"0");
+
+function stop(){
+  if(rec){rec.onresult=null;rec.abort();rec=null}
+}
+function listen(){
+  if(rec){stop();return}
+  nums=[];cur="";draw();
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R)return;
+  rec=new R();
+  rec.lang="es-PE";rec.continuous=true;rec.interimResults=true;
+  rec.onresult=e=>{
+    const t=[...e.results].map(r=>r[0].transcript).join(" ").toLowerCase().replace(/(\d)\.(\d{3})/g,"$1$2");
+    nums=(t.match(/\d+|\b(cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/g)||[]).map(x=>x in W?W[x]:+x);
+    draw();
+  };
+  rec.start();
+}
+function solve(){
+  stop();
+  if(cur){nums.push(+cur);cur=""}
+  if(!nums.length)return;
+  const D=P-sum(nums);
+  if(D<CUANTOS){show("Predicción muy baja",sum(nums));return}
+  const w=Array.from({length:CUANTOS},()=>.5+Math.random());
+  const mine=w.map(x=>Math.max(1,Math.floor(x/sum(w)*(D-CUANTOS)))+0);
+  mine[CUANTOS-1]+=D-sum(mine);
+  show("",mine.join("\n"),true);
+  nums=[];
+}
+function press(k){
+  if(/^\d$/.test(k)){if(cur.length<6)cur+=k}
+  else if(k==="AC"){stop();nums=[];cur=""}
+  else if(k==="⌫"){if(cur)cur=cur.slice(0,-1);else nums.pop()}
+  else if(k==="+"){if(cur){nums.push(+cur);cur=""}}
+  else if(k==="="){solve();return}
+  draw();
+}
+["⌫","AC","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","+/−","0",".","="].forEach(k=>{
+  const b=document.createElement("button");
+  b.textContent=k;
+  if(["⌫","AC","%"].includes(k))b.className="f";
+  if("÷×−+=".includes(k))b.className="o";
+  b.onclick=()=>press(k);
+  $("keys").appendChild(b);
+});
+
+function openCfg(){$("p").value=P;$("cfg").style.display="block"}
+$("ok").onclick=()=>{
+  P=+$("p").value.replace(/\D/g,"")||P;
+  try{localStorage.setItem("p",P)}catch(e){}
+  $("cfg").style.display="none";
+  press("AC");
+};
+let y0=null,timer,t0=0;
+const avg=t=>[...t].reduce((s,x)=>s+x.clientY,0)/t.length;
+addEventListener("touchstart",e=>{if(e.touches.length===3)y0=avg(e.touches)});
+addEventListener("touchmove",e=>{if(y0!==null&&e.touches.length===3&&avg(e.touches)-y0>60){y0=null;clearTimeout(timer);openCfg()}});
+$("screen").onpointerdown=()=>{t0=Date.now();timer=setTimeout(openCfg,2000)};
+$("screen").onpointerup=()=>{clearTimeout(timer);if(Date.now()-t0<500)listen()};
+$("screen").onpointercancel=()=>clearTimeout(timer);
+</script>
+</body>
+</html>
