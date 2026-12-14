@@ -8,8 +8,8 @@
 :root{color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
-body{background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-main{height:100%;max-width:420px;margin:auto;display:flex;flex-direction:column;justify-content:flex-end;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
+body{background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+main{touch-action:none;height:100%;max-width:420px;margin:auto;display:flex;flex-direction:column;justify-content:flex-end;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
 #screen{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;padding:0 8px 8px}
 #tape{color:#8e8e93;font-size:22px;overflow-wrap:anywhere}
 #big{font-size:64px;font-weight:300;overflow-wrap:anywhere;line-height:1.15}
@@ -18,7 +18,10 @@ button{font:inherit;font-size:30px;color:#fff;background:#333;border:0;border-ra
 button.f{background:#a5a5a5;color:#000}
 button.o{background:#ff9f0a}
 button:active{filter:brightness(1.6)}
-#cfg{position:fixed;inset:0;background:#1c1c1e;padding:calc(env(safe-area-inset-top,0px) + 40px) 24px;display:none}
+#cfg{position:fixed;inset:0;background:#1c1c1e;padding:calc(env(safe-area-inset-top,0px) + 24px) 16px 40px;display:none;overflow:auto}
+.row{display:flex;gap:8px;margin-bottom:8px}
+#cfg .row button{width:38%;margin:0;height:48px;font-size:16px}
+.row select{flex:1;min-width:0;font-size:16px;border-radius:10px;background:#333;color:#fff;border:0;padding:0 8px}
 #cfg input{width:100%;font-size:22px;padding:12px;margin-top:10px;border-radius:10px;border:0;background:#333;color:#fff}
 #cfg button{width:100%;margin-top:24px;font-size:19px}
 </style>
@@ -30,111 +33,97 @@ button:active{filter:brightness(1.6)}
 </main>
 <div id="cfg">
 <label for="p">Predicción (el número del papel)</label><input id="p" inputmode="numeric">
-<label for="c" style="display:block;margin-top:20px">Cuántas cifras te dice</label><input id="c" inputmode="numeric">
-<button id="learn">Configurar control remoto</button>
-<p id="msg" style="margin-top:14px"></p>
+<p style="margin:18px 0 6px">Toca «Detectar» y pulsa ese botón en tu control. Luego elige qué hace.</p>
+<div id="rows"></div>
+<p id="msg" style="margin-top:8px;color:#ff9f0a"></p>
 <button class="o" id="ok">Guardar</button>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-let P=5837,C=3,nums=[],cur="",taps=0,digits="",t1,learn=-1;
-let btn=["PageDown","PageUp","F5","."];
-try{P=+localStorage.getItem("p")||P;C=+localStorage.getItem("c")||C;btn=JSON.parse(localStorage.getItem("b"))||btn}catch(e){}
-const sum=a=>a.reduce((x,y)=>x+y,0);
-
-function show(tape,big){
-  $("tape").textContent=tape;
-  $("big").textContent=big;
-}
-const draw=()=>show(nums.join("+")+(nums.length?"+":""),cur||nums[nums.length-1]||"0");
-function reset(){clearTimeout(t1);taps=0;digits="";nums=[];cur=""}
-
-function hit(){
-  taps++;
-  clearTimeout(t1);
-  t1=setTimeout(next,800);
-}
-function next(){
-  clearTimeout(t1);
-  if(!taps)return;
-  digits+=Math.min(taps,10)%10;
-  taps=0;
-  if(navigator.vibrate)navigator.vibrate(60);
-  $("tape").textContent="·".repeat(digits.length);
-  if(digits.length>=C)done();
-}
-function done(){
+const FN=[["1","De 1 en 1"],...[0,2,3,4,5,6,7,8,9].map(n=>["d"+n,"Número "+n]),["atras","Borrar el último"],["todo","Borrar todo (AC)"],["ver","Ver resultado ya"],["no","Nada"]];
+const PAUSA=1100,FINAL=3000;
+let P=5837,digits="",taps=0,tg,tr,learn=-1;
+let btn=["1","d2","d3","d4","d5","d6","d7"].map(f=>({k:"",f}));
+try{P=+localStorage.getItem("p")||P;btn=JSON.parse(localStorage.getItem("b7"))||btn}catch(e){}
+const open_=()=>$("cfg").style.display==="block";
+function show(tape,big){$("tape").textContent=tape;$("big").textContent=big}
+const paint=()=>show("",digits+(taps?taps%10:"")||"0");
+const stop=()=>{clearTimeout(tg);clearTimeout(tr)};
+function arm(){stop();tg=setTimeout(commit,PAUSA);tr=setTimeout(result,FINAL)}
+function commit(){if(taps){digits+=taps%10;taps=0}paint()}
+function one(){taps++;paint();arm()}
+function digit(d){commit();digits+=d;paint();arm()}
+function result(){
+  stop();commit();
   if(!digits)return;
-  nums=[+digits];digits="";cur="";
-  solve();
-}
-function solve(){
-  if(cur){nums.push(+cur);cur=""}
-  if(!nums.length)return;
-  const D=P-sum(nums);
+  const D=P-digits;
   show(D<0?"−":"+",Math.abs(D));
-  nums=[];
+  digits="";
 }
-
-function press(k){
-  if(/^\d$/.test(k)){if(cur.length<6)cur+=k}
-  else if(k==="AC"){reset()}
-  else if(k==="⌫"){if(cur)cur=cur.slice(0,-1);else nums.pop()}
-  else if(k==="+"){if(cur){nums.push(+cur);cur=""}}
-  else if(k==="="){solve();return}
-  draw();
+function reset(){stop();digits="";taps=0;show("","0")}
+function act(f){
+  if(f==="1")one();
+  else if(f[0]==="d")digit(f[1]);
+  else if(f==="atras"){if(taps)taps=0;else digits=digits.slice(0,-1);paint();arm()}
+  else if(f==="todo")reset();
+  else if(f==="ver")result();
 }
 ["⌫","AC","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","+/−","0",".","="].forEach(k=>{
   const b=document.createElement("button");
   b.textContent=k;
   if(["⌫","AC","%"].includes(k))b.className="f";
   if("÷×−+=".includes(k))b.className="o";
-  b.onclick=()=>press(k);
+  if(k==="AC")b.id="ac";
   $("keys").appendChild(b);
 });
 
-function openCfg(){reset();$("p").value=P;$("c").value=C;$("msg").textContent="";$("cfg").style.display="block"}
+function rows(){
+  $("rows").innerHTML=btn.map((x,i)=>`<div class="row"><button id="d${i}">${x.k?"✓ "+(x.k===" "?"Espacio":x.k):"Detectar "+(i+1)}</button><select id="s${i}">${FN.map(([v,t])=>`<option value="${v}"${v===x.f?" selected":""}>${t}</option>`).join("")}</select></div>`).join("");
+  btn.forEach((x,i)=>{
+    $("d"+i).onclick=()=>{$("d"+i).blur();learn=i;$("msg").textContent="Pulsa ahora el botón "+(i+1)+" del control"};
+    $("s"+i).onchange=()=>{x.f=$("s"+i).value;$("s"+i).blur()};
+  });
+}
+function openCfg(){reset();learn=-1;$("p").value=P;$("msg").textContent="";rows();$("cfg").style.display="block"}
 $("ok").onclick=()=>{
   P=+$("p").value.replace(/\D/g,"")||P;
-  C=+$("c").value.replace(/\D/g,"")||C;
-  try{localStorage.setItem("p",P);localStorage.setItem("c",C)}catch(e){}
-  learn=-1;
+  try{localStorage.setItem("p",P);localStorage.setItem("b7",JSON.stringify(btn))}catch(e){}
   $("cfg").style.display="none";
-  press("AC");
-  show("✓ Predicción guardada: "+P,"0");
+  reset();show("✓ Guardado: "+P,"0");
 };
-let y0=null,timer,t0=0;
-const avg=t=>[...t].reduce((s,x)=>s+x.clientY,0)/t.length;
-addEventListener("touchstart",e=>{if(e.touches.length===3)y0=avg(e.touches)});
-addEventListener("touchmove",e=>{if(y0!==null&&e.touches.length===3&&avg(e.touches)-y0>60){y0=null;clearTimeout(timer);openCfg()}});
-$("screen").onpointerdown=()=>{t0=Date.now();timer=setTimeout(openCfg,2000)};
-$("screen").onpointerup=()=>{clearTimeout(timer);if(Date.now()-t0<500&&$("cfg").style.display!=="block")hit()};
-$("screen").onpointercancel=()=>clearTimeout(timer);
-const NOMBRES=["CONTAR","SIGUIENTE CIFRA","VER RESULTADO","BORRAR"];
-let nuevo=[];
-const ask=()=>$("msg").textContent="Pulsa el botón para "+NOMBRES[learn];
-$("learn").onclick=()=>{$("learn").blur();learn=0;nuevo=[];ask()};
 addEventListener("keydown",e=>{
-  if(e.repeat)return;
-  const k=e.key||e.code;
-  if(learn>=0){
+  const k=e.key&&e.key!=="Unidentified"?e.key:e.code;
+  if(open_()){
+    if(document.activeElement===$("p"))return;
     e.preventDefault();
-    if(nuevo.includes(k))return;
-    nuevo.push(k);
-    if(++learn<4){ask();return}
-    btn=nuevo;learn=-1;
-    try{localStorage.setItem("b",JSON.stringify(btn))}catch(x){}
-    $("msg").textContent="Control listo ✓";
+    if(learn<0)return;
+    btn.forEach(x=>{if(x.k===k)x.k=""});
+    btn[learn].k=k;learn=-1;rows();$("msg").textContent="Botón detectado ✓";
     return;
   }
-  const i=btn.indexOf(k);
-  if(i<0||$("cfg").style.display==="block")return;
+  const x=btn.find(x=>x.k===k);
+  if(!x)return;
   e.preventDefault();
-  if(i===0)hit();
-  else if(i===1)next();
-  else if(i===2){next();done()}
-  else{reset();show("","0")}
+  if(!e.repeat)act(x.f);
 });
+
+// Toda la pantalla cuenta toques, menos AC
+let timer,t0=0,y0=null,multi=false;
+const main=document.querySelector("main");
+const avg=t=>[...t].reduce((s,x)=>s+x.clientY,0)/t.length;
+main.onpointerdown=e=>{t0=Date.now();clearTimeout(timer);timer=setTimeout(openCfg,2000)};
+main.onpointerup=e=>{
+  clearTimeout(timer);
+  if(multi||open_()||Date.now()-t0>600)return;
+  if(e.target.id==="ac")reset();else one();
+};
+main.onpointercancel=()=>clearTimeout(timer);
+addEventListener("touchstart",e=>{
+  if(e.touches.length===1)multi=false;
+  if(e.touches.length===3){multi=true;y0=avg(e.touches);clearTimeout(timer)}
+});
+addEventListener("touchmove",e=>{if(y0!==null&&e.touches.length===3&&avg(e.touches)-y0>60){y0=null;openCfg()}});
+show("","0");
 </script>
 </body>
 </html>
