@@ -47,10 +47,10 @@ function show(tape,big,small){
 }
 const draw=()=>show(nums.join("+")+(nums.length?"+":""),cur||nums[nums.length-1]||"0");
 
-let heard=[],quiet;
+let heard=[],quiet,limit;
 function stop(){
-  clearTimeout(quiet);
-  if(rec){rec.onresult=rec.onend=rec.onerror=null;rec.abort();rec=null}
+  clearTimeout(quiet);clearTimeout(limit);
+  if(rec){rec.onresult=rec.onend=rec.onerror=null;rec.stop();rec.abort();rec=null;$("tape").textContent=""}
 }
 function listen(){
   if(rec){finish();return}
@@ -61,13 +61,19 @@ function listen(){
   rec.lang="es-PE";rec.continuous=true;rec.interimResults=true;
   rec.onresult=e=>{
     const t=[...e.results].map(r=>r[0].transcript).join(" ").toLowerCase().replace(/(\d)[.,](?=\d{3}\b)/g,"$1");
+    const antes=heard.join();
     heard=(t.match(/\d+|\b(cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/g)||[]).map(x=>x in W?W[x]:+x);
-    clearTimeout(quiet);
-    quiet=setTimeout(finish,1000);
+    if(heard.length&&heard.join()!==antes){clearTimeout(quiet);quiet=setTimeout(finish,900)}
   };
-  rec.onerror=()=>show("No pude usar el micrófono",cur||"0");
+  rec.onerror=e=>{
+    if(heard.length||e.error==="aborted")return;
+    const M={"not-allowed":"Permite el micrófono en Safari","service-not-allowed":"Activa Siri y Dictado","network":"Sin internet","no-speech":"No oí nada, toca otra vez","audio-capture":"Micrófono ocupado"};
+    show("",M[e.error]||"Error: "+e.error,true);
+  };
   rec.onend=finish;
-  rec.start();
+  $("tape").textContent="·";
+  limit=setTimeout(finish,9000);
+  try{rec.start()}catch(e){stop();show("Toca otra vez",cur||"0")}
 }
 function solve(){
   if(cur){nums.push(+cur);cur=""}
