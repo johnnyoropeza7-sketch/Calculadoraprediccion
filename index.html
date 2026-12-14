@@ -12,7 +12,7 @@ body{background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;o
 main{height:100%;max-width:420px;margin:auto;display:flex;flex-direction:column;justify-content:flex-end;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
 #screen{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;padding:0 8px 8px}
 #tape{color:#8e8e93;font-size:22px;overflow-wrap:anywhere}
-#big{font-size:64px;font-weight:300;white-space:pre-line;line-height:1.15}
+#big{font-size:64px;font-weight:300;overflow-wrap:anywhere;line-height:1.15}
 #keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 button{font:inherit;font-size:30px;color:#fff;background:#333;border:0;border-radius:99px;height:min(19vw,9.5vh,84px)}
 button.f{background:#a5a5a5;color:#000}
@@ -34,7 +34,6 @@ button:active{filter:brightness(1.6)}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const CUANTOS=7;
 let P=5837,nums=[],cur="",rec=null;
 try{P=+localStorage.getItem("p")||P}catch(e){}
 const sum=a=>a.reduce((x,y)=>x+y,0);
@@ -48,7 +47,7 @@ function show(tape,big,small){
 }
 const draw=()=>show(nums.join("+")+(nums.length?"+":""),cur||nums[nums.length-1]||"0");
 
-let heard=[],quiet,count=CUANTOS;
+let heard=[],quiet;
 function stop(){
   clearTimeout(quiet);
   if(rec){rec.onresult=rec.onend=rec.onerror=null;rec.abort();rec=null}
@@ -57,7 +56,6 @@ function listen(){
   if(rec){rec.stop();return}
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!R){show("Aquí no hay micrófono",cur||"0");return}
-  count=nums.length+(cur?1:0)||CUANTOS;
   heard=[];
   rec=new R();
   rec.lang="es-PE";rec.continuous=true;rec.interimResults=true;
@@ -65,26 +63,22 @@ function listen(){
     const t=[...e.results].map(r=>r[0].transcript).join(" ").toLowerCase().replace(/(\d)\.(\d{3})/g,"$1$2");
     heard=(t.match(/\d+|\b(cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/g)||[]).map(x=>x in W?W[x]:+x);
     clearTimeout(quiet);
-    quiet=setTimeout(()=>rec&&rec.stop(),3000);
+    quiet=setTimeout(()=>rec&&rec.stop(),1800);
   };
   rec.onerror=()=>show("No pude usar el micrófono",cur||"0");
   rec.onend=()=>{
     rec=null;clearTimeout(quiet);
-    if(heard.length){nums=heard;cur="";solve(count)}
+    if(heard.length){nums=heard;cur="";solve()}
   };
   rec.start();
 }
-function solve(n){
+function solve(){
   if(cur){nums.push(+cur);cur=""}
   if(!nums.length)return;
+  if(P-sum(nums)<1)nums=nums.join("").split("").map(Number);
   const D=P-sum(nums);
-  if(D<n){show("Predicción muy baja",sum(nums));return}
-  const w=Array.from({length:n},()=>.5+Math.random());
-  const total=sum(w);
-  const mine=w.map(x=>Math.max(1,Math.floor(x/total*(D-n))));
-  mine[n-1]+=D-sum(mine);
-  show(nums.join(" "),mine.join("\n"),true);
-  $("tape").style.color="#444";
+  if(D<1){show("Predicción muy baja",sum(nums));return}
+  show("",D,false);
   nums=[];
 }
 function press(k){
@@ -92,7 +86,7 @@ function press(k){
   else if(k==="AC"){stop();nums=[];cur=""}
   else if(k==="⌫"){if(cur)cur=cur.slice(0,-1);else nums.pop()}
   else if(k==="+"){if(cur){nums.push(+cur);cur=""}}
-  else if(k==="="){if(rec)rec.stop();else solve(CUANTOS);return}
+  else if(k==="="){if(rec)rec.stop();else solve();return}
   draw();
 }
 ["⌫","AC","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","+/−","0",".","="].forEach(k=>{
