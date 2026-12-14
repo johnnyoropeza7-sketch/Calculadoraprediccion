@@ -30,69 +30,58 @@ button:active{filter:brightness(1.6)}
 </main>
 <div id="cfg">
 <label for="p">Predicción (el número del papel)</label><input id="p" inputmode="numeric">
+<label for="c" style="display:block;margin-top:20px">Cuántas cifras te dice</label><input id="c" inputmode="numeric">
+<button id="learn">Configurar control remoto</button>
+<p id="msg" style="margin-top:14px"></p>
 <button class="o" id="ok">Guardar</button>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-let P=5837,nums=[],cur="",rec=null;
-try{P=+localStorage.getItem("p")||P}catch(e){}
+let P=5837,C=3,nums=[],cur="",taps=0,digits="",t1,learn=-1;
+let btn=["PageDown","PageUp","F5","."];
+try{P=+localStorage.getItem("p")||P;C=+localStorage.getItem("c")||C;btn=JSON.parse(localStorage.getItem("b"))||btn}catch(e){}
 const sum=a=>a.reduce((x,y)=>x+y,0);
-const W={cero:0,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
 
-function show(tape,big,small){
-  $("tape").style.color="";
+function show(tape,big){
   $("tape").textContent=tape;
   $("big").textContent=big;
-  $("big").style.fontSize=small?"min(34px,4.2vh)":"64px";
 }
 const draw=()=>show(nums.join("+")+(nums.length?"+":""),cur||nums[nums.length-1]||"0");
+function reset(){clearTimeout(t1);taps=0;digits="";nums=[];cur=""}
 
-let heard=[],quiet,limit;
-function stop(){
-  clearTimeout(quiet);clearTimeout(limit);
-  if(rec){rec.onresult=rec.onend=rec.onerror=null;rec.stop();rec.abort();rec=null;$("tape").textContent=""}
+function hit(){
+  taps++;
+  clearTimeout(t1);
+  t1=setTimeout(next,800);
 }
-function listen(){
-  if(rec){finish();return}
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!R){show("Aquí no hay micrófono",cur||"0");return}
-  heard=[];
-  rec=new R();
-  rec.lang="es-PE";rec.continuous=true;rec.interimResults=true;
-  rec.onresult=e=>{
-    const t=[...e.results].map(r=>r[0].transcript).join(" ").toLowerCase().replace(/(\d)[.,](?=\d{3}\b)/g,"$1");
-    const antes=heard.join();
-    heard=(t.match(/\d+|\b(cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/g)||[]).map(x=>x in W?W[x]:+x);
-    if(heard.length&&heard.join()!==antes){clearTimeout(quiet);quiet=setTimeout(finish,900)}
-  };
-  rec.onerror=e=>{
-    if(heard.length||e.error==="aborted")return;
-    const M={"not-allowed":"Permite el micrófono en Safari","service-not-allowed":"Activa Siri y Dictado","network":"Sin internet","no-speech":"No oí nada, toca otra vez","audio-capture":"Micrófono ocupado"};
-    show("",M[e.error]||"Error: "+e.error,true);
-  };
-  rec.onend=finish;
-  $("tape").textContent="·";
-  limit=setTimeout(finish,9000);
-  try{rec.start()}catch(e){stop();show("Toca otra vez",cur||"0")}
+function next(){
+  clearTimeout(t1);
+  if(!taps)return;
+  digits+=Math.min(taps,10)%10;
+  taps=0;
+  if(navigator.vibrate)navigator.vibrate(60);
+  $("tape").textContent="·".repeat(digits.length);
+  if(digits.length>=C)done();
+}
+function done(){
+  if(!digits)return;
+  nums=[+digits];digits="";cur="";
+  solve();
 }
 function solve(){
   if(cur){nums.push(+cur);cur=""}
   if(!nums.length)return;
   const D=P-sum(nums);
-  show(D<0?"−":"+",Math.abs(D),false);
+  show(D<0?"−":"+",Math.abs(D));
   nums=[];
 }
-function finish(){
-  const h=heard;heard=[];
-  stop();
-  if(h.length){nums=h;cur="";solve()}
-}
+
 function press(k){
   if(/^\d$/.test(k)){if(cur.length<6)cur+=k}
-  else if(k==="AC"){stop();nums=[];cur=""}
+  else if(k==="AC"){reset()}
   else if(k==="⌫"){if(cur)cur=cur.slice(0,-1);else nums.pop()}
   else if(k==="+"){if(cur){nums.push(+cur);cur=""}}
-  else if(k==="="){if(rec)finish();else solve();return}
+  else if(k==="="){solve();return}
   draw();
 }
 ["⌫","AC","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","+/−","0",".","="].forEach(k=>{
@@ -104,10 +93,12 @@ function press(k){
   $("keys").appendChild(b);
 });
 
-function openCfg(){$("p").value=P;$("cfg").style.display="block"}
+function openCfg(){reset();$("p").value=P;$("c").value=C;$("msg").textContent="";$("cfg").style.display="block"}
 $("ok").onclick=()=>{
   P=+$("p").value.replace(/\D/g,"")||P;
-  try{localStorage.setItem("p",P)}catch(e){}
+  C=+$("c").value.replace(/\D/g,"")||C;
+  try{localStorage.setItem("p",P);localStorage.setItem("c",C)}catch(e){}
+  learn=-1;
   $("cfg").style.display="none";
   press("AC");
   show("✓ Predicción guardada: "+P,"0");
@@ -117,8 +108,33 @@ const avg=t=>[...t].reduce((s,x)=>s+x.clientY,0)/t.length;
 addEventListener("touchstart",e=>{if(e.touches.length===3)y0=avg(e.touches)});
 addEventListener("touchmove",e=>{if(y0!==null&&e.touches.length===3&&avg(e.touches)-y0>60){y0=null;clearTimeout(timer);openCfg()}});
 $("screen").onpointerdown=()=>{t0=Date.now();timer=setTimeout(openCfg,2000)};
-$("screen").onpointerup=()=>{clearTimeout(timer);if(Date.now()-t0<500)listen()};
+$("screen").onpointerup=()=>{clearTimeout(timer);if(Date.now()-t0<500&&$("cfg").style.display!=="block")hit()};
 $("screen").onpointercancel=()=>clearTimeout(timer);
+const NOMBRES=["CONTAR","SIGUIENTE CIFRA","VER RESULTADO","BORRAR"];
+let nuevo=[];
+const ask=()=>$("msg").textContent="Pulsa el botón para "+NOMBRES[learn];
+$("learn").onclick=()=>{$("learn").blur();learn=0;nuevo=[];ask()};
+addEventListener("keydown",e=>{
+  if(e.repeat)return;
+  const k=e.key||e.code;
+  if(learn>=0){
+    e.preventDefault();
+    if(nuevo.includes(k))return;
+    nuevo.push(k);
+    if(++learn<4){ask();return}
+    btn=nuevo;learn=-1;
+    try{localStorage.setItem("b",JSON.stringify(btn))}catch(x){}
+    $("msg").textContent="Control listo ✓";
+    return;
+  }
+  const i=btn.indexOf(k);
+  if(i<0||$("cfg").style.display==="block")return;
+  e.preventDefault();
+  if(i===0)hit();
+  else if(i===1)next();
+  else if(i===2){next();done()}
+  else{reset();show("","0")}
+});
 </script>
 </body>
 </html>
