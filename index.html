@@ -28,6 +28,8 @@ button:active{filter:brightness(1.6)}
 .row select{flex:1;min-width:0;font-size:14px;border-radius:10px;background:#333;color:#fff;border:0;padding:0 8px}
 #cfg input{width:100%;font-size:22px;padding:12px;margin-top:10px;border-radius:10px;border:0;background:#333;color:#fff}
 #cfg button{width:100%;margin-top:24px;font-size:19px}
+#cfg input.s{font-size:14px;padding:10px}
+#cfg button.f{margin-top:12px}
 #intro{position:fixed;inset:0;z-index:9;overflow:hidden;background:radial-gradient(circle at 50% 45%,#4a148c,#14002b 60%,#000);display:flex;align-items:center;justify-content:center;text-align:center;transition:opacity .7s}
 #intro h1{position:relative;z-index:2;font-size:min(15vw,66px);font-weight:900;letter-spacing:1px;background:linear-gradient(100deg,#ffb300,#fff6c2,#ffb300,#ff5fd2);background-size:250%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px #ff9f0a);animation:pop 1s cubic-bezier(.2,1.6,.4,1) both,brillo 2s linear infinite}
 #intro p{font-size:22px;color:#fff;text-shadow:0 0 12px #c77dff;margin-top:8px;position:relative;z-index:2;animation:pop 1s .5s both}
@@ -54,10 +56,81 @@ button:active{filter:brightness(1.6)}
 <div id="rows"></div>
 <label for="modo">Toques secretos</label>
 <select id="modo" style="width:100%;height:44px;margin:6px 0"><option value="arriba">Solo arriba (calculadora funciona)</option><option value="toda">Toda la pantalla</option></select>
-<p id="msg" style="margin-top:8px;color:#ff9f0a"></p>
+<p style="margin:26px 0 4px">Link del cómplice</p>
+<p style="font-size:13px;color:#8e8e93;margin-bottom:4px">Datos de tu proyecto de Supabase (Project URL y clave «anon public»). El código de sala lo eliges tú.</p>
+<input class="s" id="su" placeholder="URL de Supabase (https://xxxx.supabase.co)" autocapitalize="off" autocorrect="off" spellcheck="false">
+<input class="s" id="sk" placeholder="Clave anon public" autocapitalize="off" autocorrect="off" spellcheck="false">
+<input class="s" id="sr" placeholder="Código de sala (ej. camilo7)" autocapitalize="off" autocorrect="off" spellcheck="false">
+<p id="cst" style="margin-top:8px;font-size:14px;color:#8e8e93"></p>
+<button class="f" id="copiar">Copiar link del cómplice</button>
+<p id="msg" style="margin-top:8px;color:#ff9f0a;overflow-wrap:anywhere"></p>
 <button class="o" id="ok">Guardar</button>
 </div>
 <script>
+// ===== Conexión en tiempo real (Supabase Realtime Broadcast) y modo cómplice =====
+window.CP=false;
+(function(){
+  const m=location.hash.match(/complice=([^&]+)/);
+  if(!m)return;
+  let c=null;
+  try{c=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))))}catch(e){}
+  window.CP=c&&c.u&&c.k&&c.r?c:"error";
+})();
+function loadLib(){
+  return new Promise((ok,no)=>{
+    if(window.supabase)return ok();
+    const s=document.createElement("script");
+    s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+    s.onload=ok;s.onerror=no;document.head.appendChild(s);
+  });
+}
+async function mmLink(c,onMsg,onState){
+  await loadLib();
+  const cl=window.supabase.createClient(c.u,c.k);
+  const ch=cl.channel("matamago-"+c.r,{config:{broadcast:{self:false}}});
+  if(onMsg)ch.on("broadcast",{event:"k"},m=>onMsg(m.payload));
+  ch.subscribe(st=>{if(onState)onState(st)});
+  return {cl,ch};
+}
+if(window.CP){
+  const $=id=>document.getElementById(id);
+  $("intro").remove();
+  document.querySelector("main").style.display="none";
+  const st=document.createElement("style");
+  st.textContent="#cmp{position:fixed;inset:0;max-width:420px;margin:auto;display:flex;flex-direction:column;justify-content:flex-end;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px)}#cmp .pn{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;padding:0 8px 8px}#cmp .est{font-size:14px;color:#8e8e93}#cmp .num{font-size:64px;font-weight:300;overflow-wrap:anywhere;line-height:1.15;min-height:74px}#cmp .g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}#cmp .g .w{grid-column:span 3;font-size:22px}";
+  document.head.appendChild(st);
+  const box=document.createElement("div");
+  box.id="cmp";
+  if(window.CP==="error"){
+    box.innerHTML='<div class="pn"><div class="num" style="font-size:22px">Link inválido</div></div>';
+    document.body.appendChild(box);
+  }else{
+    box.innerHTML='<div class="pn"><div class="est" id="est">Conectando…</div><div class="num" id="num"></div></div><div class="g" id="g"></div>';
+    document.body.appendChild(box);
+    let txt="",tm=null,ch=null;
+    const send=f=>{if(ch)ch.send({type:"broadcast",event:"k",payload:{f}})};
+    const pinta=()=>{$("num").textContent=txt};
+    const arma=()=>{clearTimeout(tm);tm=setTimeout(()=>{txt="";pinta()},6500)};
+    [["1"],["2"],["3"],["4"],["5"],["6"],["7"],["8"],["9"],["AC","f"],["0"],["⌫","f"],["Ver resultado ya","o w"]].forEach(([k,cls])=>{
+      const b=document.createElement("button");
+      b.textContent=k;if(cls)b.className=cls;
+      b.onclick=()=>{
+        if(k==="AC"){txt="";send("todo");clearTimeout(tm)}
+        else if(k==="⌫"){txt=txt.slice(0,-1);send("atras");arma()}
+        else if(k==="Ver resultado ya"){send("ver");txt="";clearTimeout(tm)}
+        else{txt+=k;send("d"+k);arma()}
+        pinta();
+      };
+      $("g").appendChild(b);
+    });
+    mmLink(window.CP,null,s=>{
+      $("est").textContent=s==="SUBSCRIBED"?"● Conectado":(s==="CHANNEL_ERROR"||s==="TIMED_OUT")?"Error de conexión":"Conectando…";
+    }).then(o=>{ch=o.ch}).catch(()=>{$("est").textContent="No cargó (¿sin internet?)"});
+  }
+}
+</script>
+<script>
+(function(){if(window.CP)return;
 const $=id=>document.getElementById(id);
 const FN=[["1","De 1 en 1"],...[0,2,3,4,5,6,7,8,9].map(n=>["d"+n,"Número "+n]),["atras","Borrar el último"],["todo","Borrar todo (AC)"],["ver","Ver resultado ya"],["no","Nada"]];
 const PAUSA=1100,FINAL=3000;
@@ -158,11 +231,14 @@ function rows(){
     $("t"+i).onchange=()=>{x.f2=$("t"+i).value;$("t"+i).blur()};
   });
 }
-function openCfg(){reset();learn=-1;$("p").value=P;$("modo").value=modo;$("msg").textContent="";rows();$("cfg").style.display="block"}
+function openCfg(){reset();learn=-1;$("p").value=P;$("modo").value=modo;$("msg").textContent="";$("su").value=cpc.u;$("sk").value=cpc.k;$("sr").value=cpc.r;$("cst").textContent="Cómplice: "+cest;rows();$("cfg").style.display="block"}
 $("ok").onclick=()=>{
   P=+$("p").value.replace(/\D/g,"")||P;
   try{localStorage.setItem("p",P);localStorage.setItem("b7",JSON.stringify(btn))}catch(e){}
   modo=$("modo").value;
+  cpc={u:$("su").value.trim().replace(/\/+$/,""),k:$("sk").value.trim(),r:$("sr").value.trim()};
+  try{localStorage.setItem("cp",JSON.stringify(cpc))}catch(e){}
+  conectar();
   try{localStorage.setItem("m",modo)}catch(e){}
   $("cfg").style.display="none";
   reset();show("✓ Guardado: "+P,"0");
@@ -170,7 +246,7 @@ $("ok").onclick=()=>{
 addEventListener("keydown",e=>{
   const k=e.key&&e.key!=="Unidentified"?e.key:e.code;
   if(open_()){
-    if(document.activeElement===$("p"))return;
+    if(document.activeElement&&document.activeElement.tagName==="INPUT")return;
     e.preventDefault();
     if(learn<0)return;
     btn.forEach(x=>{if(x.k===k)x.k=""});
@@ -215,6 +291,35 @@ for(let i=0;i<34;i++){
 const fin=()=>{intro.style.opacity=0;setTimeout(()=>intro.remove(),700)};
 setTimeout(fin,4500);
 intro.onclick=fin;
+
+// ===== Cómplice: recibe los dígitos desde el link =====
+let cpc={u:"",k:"",r:""},cest="Sin configurar",cnx=null;
+try{cpc=JSON.parse(localStorage.getItem("cp"))||cpc}catch(e){}
+function conectar(){
+  if(cnx){try{cnx.cl.removeAllChannels()}catch(e){}cnx=null}
+  if(!cpc.u||!cpc.k||!cpc.r){cest="Sin configurar";return}
+  cest="Conectando…";
+  mmLink(cpc,p=>{
+    if(open_())return;
+    const f=p&&p.f;
+    if(typeof f!=="string"||!/^(d\d|atras|todo|ver)$/.test(f))return;
+    lento=true;act(f);
+  },s=>{
+    cest=s==="SUBSCRIBED"?"Conectado ✓":(s==="CHANNEL_ERROR"||s==="TIMED_OUT")?"Error de conexión":"Conectando…";
+    if(open_())$("cst").textContent="Cómplice: "+cest;
+  }).then(o=>{cnx=o}).catch(()=>{cest="No cargó la librería (¿sin internet?)";if(open_())$("cst").textContent="Cómplice: "+cest});
+}
+$("copiar").onclick=()=>{
+  const c={u:$("su").value.trim().replace(/\/+$/,""),k:$("sk").value.trim(),r:$("sr").value.trim()};
+  if(!c.u||!c.k||!c.r){$("msg").textContent="Llena la URL, la clave y el código de sala";return}
+  const link=location.href.split("#")[0].split("?")[0]+"#complice="+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(c)))));
+  const ok=()=>{$("msg").textContent="Link copiado ✓ Envíaselo a tu cómplice"};
+  const no=()=>{$("msg").textContent=link};
+  try{navigator.clipboard.writeText(link).then(ok,no)}catch(e){no()}
+};
+conectar();
+
+})();
 </script>
 </body>
 </html>
